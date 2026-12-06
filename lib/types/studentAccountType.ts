@@ -16,6 +16,15 @@ export type StudentCredential = {
 export type PrintableQr = {
   student_id: number;
   name: string;
-  nis: string;
+  nis: string; // hanya untuk nama file unduhan, TIDAK dicetak di kartu
+  class_label: string; // contoh: "Kelas 4 · b"
   qr_payload: string;
+};
+
+// Data sekolah yang tercetak di kartu. kecamatan/kabupaten null = belum diisi
+// (kartu tetap bisa dicetak tanpa bagian yang kosong).
+export type CardSchoolInfo = {
+  schoolName: string;
+  kecamatan: string | null;
+  kabupaten: string | null;
 };
