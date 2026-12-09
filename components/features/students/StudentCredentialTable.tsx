@@ -1,5 +1,6 @@
 import { StudentCredential } from "@/lib/types/studentAccountType";
 import StatusBadge from "@/components/ui/Badge/StatusBadge";
+import { formatShortDate } from "@/lib/utils/date";
 
 type StudentCredentialTableProps = {
   credentials: StudentCredential[];
@@ -31,7 +32,7 @@ function StudentCredentialTable({
             <th className="px-5 py-3 font-bold">Kelas / Rombel</th>
             <th className="px-5 py-3 font-bold">Tahun Ajaran</th>
             <th className="px-5 py-3 font-bold">Status Akun</th>
-            <th className="px-5 py-3 font-bold">Kartu QR (sesi ini)</th>
+            <th className="px-5 py-3 font-bold">Kartu QR</th>
             <th className="px-5 py-3 font-bold">Aksi</th>
           </tr>
         </thead>
@@ -59,8 +60,19 @@ function StudentCredentialTable({
                     <StatusBadge label="Membuat..." tone="warning" />
                   ) : isReady ? (
                     <StatusBadge label="Siap dicetak" tone="success" />
-                  ) : (
+                  ) : credential.qr_regenerated_at ? (
+                    <div className="space-y-1">
+                      <StatusBadge label="Sudah pernah dibuat" tone="warning" />
+                      {formatShortDate(credential.qr_regenerated_at) && (
+                        <p className="text-[10px] font-semibold text-primary-900/45">
+                          {formatShortDate(credential.qr_regenerated_at)}
+                        </p>
+                      )}
+                    </div>
+                  ) : credential.qr_regenerated_at === null ? (
                     <StatusBadge label="Belum dibuat" tone="muted" />
+                  ) : (
+                    <StatusBadge label="Belum diketahui" tone="muted" />
                   )}
                 </td>
                 <td className="px-5 py-4">

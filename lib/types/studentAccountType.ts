@@ -10,6 +10,9 @@ export type StudentCredential = {
   class_group_name: string;
   academic_year: string;
   status: "active" | "inactive" | "graduated";
+  // Kapan kartu QR terakhir dibuat: string = sudah pernah (kartu mungkin sudah
+  // dibagikan), null = belum pernah, undefined = backend belum mengirim field ini.
+  qr_regenerated_at?: string | null;
 };
 
 // Siswa yang QR-nya sudah dibuat pada sesi ini dan siap dicetak/diunduh.

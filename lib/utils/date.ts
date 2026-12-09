@@ -15,3 +15,15 @@ export const formatRecordDateLabel = (date = new Date()): string =>
     month: "short",
     year: "numeric",
   }).format(date);
+
+// Contoh: "20 Nov 2026". Mengembalikan null bila nilai bukan tanggal yang valid.
+export const formatShortDate = (iso: string): string | null => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone: TIME_ZONE,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+};

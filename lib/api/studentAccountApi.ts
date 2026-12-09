@@ -28,6 +28,7 @@ export async function getStudentCredentialsApi(): Promise<ApiResult<StudentCrede
       class_group_name: `${info.data.classGroup.education_level} · ${info.data.classGroup.name}`,
       academic_year: info.data.classGroup.academic_year,
       status: student.status,
+      qr_regenerated_at: student.qr_regenerated_at,
     })),
   };
 }

@@ -6,12 +6,7 @@ import QRCode from "qrcode";
 import JSZip from "jszip";
 import { CiViewList, CiExport } from "react-icons/ci";
 import { CardSchoolInfo, PrintableQr } from "@/lib/types/studentAccountType";
-import QrSheetCard from "@/components/features/students/QrSheetCard";
-import {
-  STUDENT_ACCOUNT_LABEL,
-  STUDENT_APP_LABEL,
-  STUDENT_APP_URL,
-} from "@/lib/constants/cardConfig";
+import QrSheetCard, { CardQr } from "@/components/features/students/QrSheetCard";
 
 type QrPrintModalProps = {
   items: PrintableQr[];
@@ -36,53 +31,46 @@ const chunk = <T,>(list: T[], size: number): T[][] => {
 // tidak ditulis ke storage, URL, maupun console.
 function QrPrintModal({ items, school, initialSelectedIds, onClose, onClear }: QrPrintModalProps) {
   const [selectedIds, setSelectedIds] = useState<number[]>(initialSelectedIds);
-  const [qrDataUrls, setQrDataUrls] = useState<Record<number, string>>({});
-  const [webQr, setWebQr] = useState<string | null>(null);
+  const [qrEntries, setQrEntries] = useState<Record<number, CardQr>>({});
+  const [generateFailed, setGenerateFailed] = useState(false);
   const [isZipping, setIsZipping] = useState(false);
 
-  // Generate QR sekali (resolusi tinggi, error correction M, quiet zone 4 modul)
-  // lalu dipakai ulang untuk pratinjau, cetak, dan unduhan.
+  // Generate QR sekali (error correction M, 20 px per modul, tanpa quiet zone; quiet
+  // zone 4 modul ditambahkan di kartu) lalu dipakai ulang untuk pratinjau dan cetak.
   useEffect(() => {
     let cancelled = false;
 
     Promise.all(
       items.map(async (item) => {
+        const modules = QRCode.create(item.qr_payload, { errorCorrectionLevel: "M" }).modules.size;
         const dataUrl = await QRCode.toDataURL(item.qr_payload, {
           errorCorrectionLevel: "M",
-          margin: 4,
-          width: 600,
+          margin: 0,
+          width: modules * 20,
         });
-        return [item.student_id, dataUrl] as const;
+        return [item.student_id, { dataUrl, modules }] as const;
       })
-    ).then((entries) => {
-      if (cancelled) return;
-      setQrDataUrls(Object.fromEntries(entries));
-    });
+    )
+      .then((entries) => {
+        if (cancelled) return;
+        setGenerateFailed(false);
+        setQrEntries(Object.fromEntries(entries));
+      })
+      .catch(() => {
+        if (!cancelled) setGenerateFailed(true);
+      });
 
     return () => {
       cancelled = true;
     };
   }, [items]);
 
-  // QR alamat web aplikasi siswa (sama untuk semua kartu).
-  useEffect(() => {
-    let cancelled = false;
-    QRCode.toDataURL(STUDENT_APP_URL, { errorCorrectionLevel: "M", margin: 4, width: 600 }).then(
-      (dataUrl) => {
-        if (!cancelled) setWebQr(dataUrl);
-      }
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const selectedItems = useMemo(
     () => items.filter((item) => selectedIds.includes(item.student_id)),
     [items, selectedIds]
   );
   const sheets = useMemo(() => chunk(selectedItems, CARDS_PER_SHEET), [selectedItems]);
-  const allReady = Boolean(webQr) && selectedItems.every((item) => qrDataUrls[item.student_id]);
+  const allReady = selectedItems.every((item) => qrEntries[item.student_id]);
 
   const toggle = (studentId: number) =>
     setSelectedIds((current) =>
@@ -96,10 +84,15 @@ function QrPrintModal({ items, school, initialSelectedIds, onClose, onClear }: Q
     setIsZipping(true);
     try {
       const zip = new JSZip();
-      selectedItems.forEach((item) => {
-        const dataUrl = qrDataUrls[item.student_id];
-        if (dataUrl) zip.file(fileNameOf(item), dataUrl.split(",")[1], { base64: true });
-      });
+      // Gambar unduhan memakai quiet zone 4 modul sendiri (berbeda dari kartu cetak).
+      for (const item of selectedItems) {
+        const dataUrl = await QRCode.toDataURL(item.qr_payload, {
+          errorCorrectionLevel: "M",
+          margin: 4,
+          width: 600,
+        });
+        zip.file(fileNameOf(item), dataUrl.split(",")[1], { base64: true });
+      }
 
       const blob = await zip.generateAsync({ type: "blob" });
       const url = URL.createObjectURL(blob);
@@ -173,19 +166,21 @@ function QrPrintModal({ items, school, initialSelectedIds, onClose, onClear }: Q
               Admin melengkapinya.
             </p>
           )}
+          {generateFailed && (
+            <p className="rounded-2xl border border-red-100 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">
+              QR gagal dibuat dari data kartu. Tutup pratinjau dan buat kartunya lagi.
+            </p>
+          )}
           <div className="rounded-2xl border border-primary-100 bg-primary-50/60 px-3 py-2 text-xs font-semibold text-primary-900/70">
             <p className="font-black text-primary-900">Cara memakai kartu</p>
-            <ol className="mt-1 list-decimal space-y-0.5 pl-4">
-              <li>
-                Pindai QR kiri (&ldquo;{STUDENT_APP_LABEL}&rdquo;) dengan kamera HP untuk membuka
-                web Anak Hebat di{" "}
-                <span className="font-black text-primary-900">{STUDENT_APP_URL}</span>.
-              </li>
-              <li>
-                Di halaman itu, pindai QR kanan (&ldquo;{STUDENT_ACCOUNT_LABEL}&rdquo;) untuk masuk
-                ke akun anak tanpa mengetik NISN dan password.
-              </li>
-            </ol>
+            <p className="mt-1">
+              Siswa memindai QR di kartu pada halaman login aplikasi siswa untuk masuk tanpa
+              mengetik NISN dan password.
+            </p>
+            <p className="mt-1 text-amber-800">
+              Sebelum mencetak kartu produksi, pastikan domain produksi aplikasi siswa sudah
+              dikonfirmasi dan HTTPS aktif, lalu uji pindai hasil cetak di minimal 2 HP.
+            </p>
           </div>
           <p className="text-xs font-semibold text-primary-900/55">
             Untuk menyimpan PDF: tekan Cetak, lalu pilih Tujuan &rarr; Simpan sebagai PDF. Pastikan
@@ -241,10 +236,7 @@ function QrPrintModal({ items, school, initialSelectedIds, onClose, onClear }: Q
                       schoolName={school.schoolName}
                       kecamatan={school.kecamatan}
                       kabupaten={school.kabupaten}
-                      studentQr={qrDataUrls[item.student_id] ?? null}
-                      webQr={webQr}
-                      webLabel={STUDENT_APP_LABEL}
-                      accountLabel={STUDENT_ACCOUNT_LABEL}
+                      qr={qrEntries[item.student_id] ?? null}
                     />
                   ))}
                 </div>

@@ -1,14 +1,23 @@
+export type CardQr = {
+  dataUrl: string; // gambar modul QR tanpa quiet zone
+  modules: number; // jumlah modul per sisi (bergantung panjang qr_payload)
+};
+
 type QrSheetCardProps = {
   name: string;
   classLabel: string;
   schoolName: string;
   kecamatan: string | null;
   kabupaten: string | null;
-  studentQr: string | null; // QR login siswa (qr_payload)
-  webQr: string | null; // QR alamat web aplikasi siswa
-  webLabel: string; // tulisan di bawah QR kiri
-  accountLabel: string; // tulisan di bawah QR kanan
+  qr: CardQr | null; // QR login siswa (qr_payload)
 };
+
+// Ukuran simbol QR (area modul) 3,5 cm, error correction M. Quiet zone 4 modul
+// ditambahkan DI LUAR simbol, jadi kotak putih QR sedikit lebih besar dari 3,5 cm
+// (sekitar 4,2-4,6 cm, bergantung panjang payload). Ubah di sini bila ukuran
+// 3,5 cm ternyata dimaksudkan sebagai ukuran seluruh kotak termasuk quiet zone.
+export const QR_SYMBOL_MM = 35;
+const QUIET_ZONE_MODULES = 4;
 
 // Ukuran huruf mengecil untuk teks panjang supaya tidak memecah tata letak.
 // Nama boleh turun ke baris kedua bila panjang.
@@ -17,41 +26,41 @@ const nameSize = (length: number) =>
 const footerSize = (length: number) =>
   length > 52 ? "text-[7pt]" : length > 34 ? "text-[8pt]" : "text-[9.5pt]";
 
-function QrImage({ src, alt }: { src: string | null; alt: string }) {
-  return src ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} className="h-[35mm] w-[35mm]" style={{ imageRendering: "pixelated" }} />
-  ) : (
-    <div className="flex h-[35mm] w-[35mm] items-center justify-center bg-slate-100 text-[8pt] font-bold text-slate-400">
-      Membuat QR...
+function QrImage({ qr, alt }: { qr: CardQr | null; alt: string }) {
+  if (!qr) {
+    return (
+      <div className="flex h-[44mm] w-[44mm] items-center justify-center bg-slate-100 text-[8pt] font-bold text-slate-400">
+        Membuat QR...
+      </div>
+    );
+  }
+
+  const quietMm = (QR_SYMBOL_MM / qr.modules) * QUIET_ZONE_MODULES;
+
+  return (
+    <div className="bg-white" style={{ padding: `${quietMm}mm` }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={qr.dataUrl}
+        alt={alt}
+        style={{ width: `${QR_SYMBOL_MM}mm`, height: `${QR_SYMBOL_MM}mm`, imageRendering: "pixelated" }}
+      />
     </div>
   );
 }
 
 // Satu kartu laporan kebiasaan, landscape 148,5 x 104,5 mm (seperempat A4
-// landscape; 2 kolom x 2 baris per lembar). Susunan dari atas: judul dua baris;
-// nama siswa (maksimal dua baris) dan kelas tepat di bawah judul; dua QR
-// dihubungkan panah ke kanan (kiri: alamat web, kanan: QR login siswa "akun anak"); garis tebal;
-// nama sekolah dan kecamatan - kabupaten. Hitam-putih agar hasil cetak tajam.
-// Tanpa NISN, foto, dan logo.
-function QrSheetCard({
-  name,
-  classLabel,
-  schoolName,
-  kecamatan,
-  kabupaten,
-  studentQr,
-  webQr,
-  webLabel,
-  accountLabel,
-}: QrSheetCardProps) {
+// landscape; 2 kolom x 2 baris per lembar). Isi persis sesuai keputusan Pemilik:
+// judul, nama siswa, kelas, QR login, nama SD, kecamatan, kabupaten. Satu QR saja,
+// hitam-putih. Tanpa NISN, foto, logo, alamat web, dan teks tambahan lain.
+function QrSheetCard({ name, classLabel, schoolName, kecamatan, kabupaten, qr }: QrSheetCardProps) {
   const region = [kecamatan, kabupaten].filter(Boolean).join(" \u2013 ");
 
   return (
     <div className="qr-card flex h-full w-full flex-col overflow-hidden bg-white px-[9mm] py-[5mm] text-black">
       <div className="text-center font-extrabold leading-tight">
-        <p className="text-[15pt] uppercase">Kartu Laporan</p>
-        <p className="text-[15pt]">Kebiasaan Anak Hebat</p>
+        <p className="text-[14pt] uppercase">Kartu Laporan</p>
+        <p className="text-[14pt]">Kebiasaan Anak Hebat</p>
       </div>
 
       <div className="mt-[2mm] text-center">
@@ -61,31 +70,12 @@ function QrSheetCard({
         <p className="text-[11pt] leading-tight [overflow-wrap:anywhere]">{classLabel}</p>
       </div>
 
-      {/* Area QR: sisa tinggi kartu antara nama dan garis tebal. Kedua QR diletakkan di
-          tengah area itu (bukan menempel ke atas) supaya jarak atas dan bawahnya seimbang. */}
-      <div className="mt-[2.5mm] flex flex-1 flex-col justify-center">
-        <div className="flex items-start">
-          <div className="flex flex-1 flex-col items-center">
-            <QrImage src={webQr} alt="QR alamat web" />
-            <p className="mt-[1.5mm] text-[10pt] leading-tight">{webLabel}</p>
-          </div>
-
-          {/* Panah ke kanan: pindai QR web dulu, lalu QR akun anak. Sejajar tengah QR. */}
-          <div className="flex h-[35mm] w-[14mm] shrink-0 items-center justify-center" aria-hidden="true">
-            <svg viewBox="0 0 48 24" className="h-[7mm] w-[13mm]" fill="none">
-              <line x1="2" y1="12" x2="34" y2="12" stroke="black" strokeWidth="3.5" strokeLinecap="round" />
-              <polygon points="30,3 46,12 30,21" fill="black" />
-            </svg>
-          </div>
-
-          <div className="flex flex-1 flex-col items-center">
-            <QrImage src={studentQr} alt={`QR ${name}`} />
-            <p className="mt-[1.5mm] text-[10pt] leading-tight">{accountLabel}</p>
-          </div>
-        </div>
+      {/* Sisa tinggi kartu: QR diletakkan di tengahnya supaya jarak atas dan bawah seimbang. */}
+      <div className="mt-[2mm] flex flex-1 items-center justify-center">
+        <QrImage qr={qr} alt={`QR ${name}`} />
       </div>
 
-      <div className="mt-[2mm] h-[0.7mm] w-full bg-black" />
+      <div className="mt-[1mm] h-[0.7mm] w-full bg-black" />
 
       <div className="mt-[2mm] grid grid-cols-2 gap-x-[6mm] font-bold uppercase leading-tight">
         <p className={`[overflow-wrap:anywhere] ${footerSize(schoolName.length)}`}>{schoolName}</p>

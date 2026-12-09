@@ -12,6 +12,9 @@ export type ApiStudent = {
   status: "active" | "inactive" | "graduated";
   school: { id: number; name: string };
   username: string;
+  // Hanya dikirim untuk Teacher (kontrak masih draf): ISO waktu kartu QR terakhir
+  // dibuat, null bila belum pernah. undefined = field belum ada di respons.
+  qr_regenerated_at?: string | null;
 };
 
 export type ApiTeacherDashboard = {

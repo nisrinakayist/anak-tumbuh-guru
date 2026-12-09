@@ -15,8 +15,9 @@ function QrActionPanel({ readyToPrintCount, onOpenPrintList }: QrActionPanelProp
       <p className="text-sm font-black text-primary-900">Kartu QR Siswa</p>
       <p className="mt-1 text-xs font-semibold text-primary-900/55">
         Akun siswa dibuat otomatis saat siswa ditambahkan. Untuk siswa yang QR-nya hilang atau
-        siswa baru, klik &ldquo;Buat kartu&rdquo; pada baris siswa tersebut. Membuat kartu baru
-        membuat QR lama langsung tidak berlaku. Kartu hanya tersimpan di layar ini, jadi cetak
+        siswa baru, klik &ldquo;Buat kartu&rdquo; pada baris siswa tersebut. Membuat kartu baru membuat
+        QR lama langsung tidak berlaku. Pembuatan kartu satu kelas sekaligus akan tersedia setelah
+        endpoint-nya siap. Kartu hanya tersimpan di layar ini, jadi cetak
         sebelum menutup halaman.
       </p>
 

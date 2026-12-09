@@ -13,6 +13,7 @@ import useAuth from "@/hook/useAuth";
 import { MOCK_CARD_KABUPATEN, MOCK_CARD_KECAMATAN } from "@/lib/mocks/studentAccountMock";
 import { CardSchoolInfo, PrintableQr, StudentCredential } from "@/lib/types/studentAccountType";
 import { isMockEnabled } from "@/lib/utils/mock";
+import { formatShortDate } from "@/lib/utils/date";
 import QrActionPanel from "@/components/features/students/QrActionPanel";
 import StudentCredentialTable from "@/components/features/students/StudentCredentialTable";
 import QrPrintModal from "@/components/features/students/QrPrintModal";
@@ -25,6 +26,7 @@ function StudentAccountsManagement() {
   const [printInitialIds, setPrintInitialIds] = useState<number[]>([]);
   const [resetTarget, setResetTarget] = useState<StudentCredential | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<StudentCredential | null>(null);
+  const [acknowledged, setAcknowledged] = useState(false);
 
   const dispatch = useDispatch<AppDispatch>();
   const { user } = useAuth();
@@ -67,9 +69,19 @@ function StudentAccountsManagement() {
 
   // Tanpa retry otomatis dan tanpa klik ganda: tiap panggilan sukses membuat QR
   // baru dan membatalkan yang lama.
+  // Siswa yang SUDAH pernah dibuatkan kartu (kartunya mungkin sudah dibagikan):
+  // konfirmasi lebih keras dan wajib dicentang dulu.
+  const alreadyIssued = Boolean(confirmTarget?.qr_regenerated_at);
+
+  const openConfirm = (credential: StudentCredential) => {
+    setAcknowledged(false);
+    setConfirmTarget(credential);
+  };
+
   const handleConfirmCreate = async () => {
     const target = confirmTarget;
     if (!target || qrBusyIds.includes(target.student_id)) return;
+    if (target.qr_regenerated_at && !acknowledged) return;
     setConfirmTarget(null);
 
     const result = await dispatch(regenerateQrBatch([target.student_id]));
@@ -134,7 +146,7 @@ function StudentAccountsManagement() {
             credentials={credentials}
             readyIds={readyIds}
             busyIds={qrBusyIds}
-            onCreateCard={setConfirmTarget}
+            onCreateCard={openConfirm}
             onResetPassword={setResetTarget}
           />
         </div>
@@ -148,14 +160,45 @@ function StudentAccountsManagement() {
               Kartu QR lama milik <span className="font-black">{confirmTarget.name}</span>{" "}
               (termasuk yang sudah dicetak) langsung tidak berlaku lagi.
             </p>
+
+            {alreadyIssued && (
+              <div className="mt-3 rounded-2xl border border-red-100 bg-red-50 p-3">
+                <p className="text-xs font-black text-red-700">
+                  Siswa ini sudah pernah dibuatkan kartu
+                  {confirmTarget.qr_regenerated_at && formatShortDate(confirmTarget.qr_regenerated_at)
+                    ? ` (${formatShortDate(confirmTarget.qr_regenerated_at)})`
+                    : ""}
+                  .
+                </p>
+                <p className="mt-1 text-xs font-semibold text-red-700">
+                  Kartu yang sudah dibagikan akan langsung tidak bisa dipakai untuk login. Lanjutkan
+                  hanya jika kartunya hilang atau rusak.
+                </p>
+                <label className="mt-2 flex cursor-pointer items-start gap-2 text-xs font-bold text-red-800">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 accent-red-600"
+                    checked={acknowledged}
+                    onChange={(event) => setAcknowledged(event.target.checked)}
+                  />
+                  Saya paham dan ingin membuat kartu baru
+                </label>
+              </div>
+            )}
+
             <div className="mt-4 flex gap-2">
               <button
                 type="button"
                 onClick={handleConfirmCreate}
-                disabled={qrBusyIds.includes(confirmTarget.student_id)}
-                className="flex-1 rounded-xl bg-primary-500 px-4 py-2.5 text-xs font-black text-white transition hover:bg-primary-600 disabled:opacity-50"
+                disabled={
+                  qrBusyIds.includes(confirmTarget.student_id) ||
+                  (alreadyIssued && !acknowledged)
+                }
+                className={`flex-1 rounded-xl px-4 py-2.5 text-xs font-black text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  alreadyIssued ? "bg-red-600 hover:bg-red-700" : "bg-primary-500 hover:bg-primary-600"
+                }`}
               >
-                Ya, buat kartu
+                {alreadyIssued ? "Ya, buat kartu baru" : "Ya, buat kartu"}
               </button>
               <button
                 type="button"
