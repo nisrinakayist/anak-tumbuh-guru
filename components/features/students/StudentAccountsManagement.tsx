@@ -10,9 +10,9 @@ import {
   clearQrPayloads,
 } from "@/redux/features/studentAccount/studentAccountSlice";
 import useAuth from "@/hook/useAuth";
-import { MOCK_CARD_KABUPATEN, MOCK_CARD_KECAMATAN } from "@/lib/mocks/studentAccountMock";
+import { getMeApi } from "@/lib/api/authApi";
+import { UserSchool } from "@/lib/types/userType";
 import { CardSchoolInfo, PrintableQr, StudentCredential } from "@/lib/types/studentAccountType";
-import { isMockEnabled } from "@/lib/utils/mock";
 import { formatShortDate } from "@/lib/utils/date";
 import QrActionPanel from "@/components/features/students/QrActionPanel";
 import StudentCredentialTable from "@/components/features/students/StudentCredentialTable";
@@ -27,6 +27,8 @@ function StudentAccountsManagement() {
   const [resetTarget, setResetTarget] = useState<StudentCredential | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<StudentCredential | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
+  // Data sekolah terbaru dari GET /auth/me, diambil ulang tiap kali kartu dibuat.
+  const [freshSchool, setFreshSchool] = useState<UserSchool | null>(null);
 
   const dispatch = useDispatch<AppDispatch>();
   const { user } = useAuth();
@@ -58,13 +60,14 @@ function StudentAccountsManagement() {
     [credentials, qrPayloads]
   );
 
-  // Data sekolah di kartu. Kecamatan (schools.kecamatan, FEAT-SCHOOL-001) dan
-  // kabupaten belum tersedia di kontrak API, jadi di backend asli dikosongkan dulu
-  // (pratinjau menampilkan peringatan, bukan teks "null"); data contoh hanya di mode dummy.
+  // Data sekolah di kartu dari school pada GET /auth/me: {id, name, kecamatan,
+  // kabupaten}. Nilai null/belum ada ditampilkan sebagai peringatan di pratinjau,
+  // bukan teks "null". Diambil ulang tiap kartu dibuat (lihat handleConfirmCreate).
+  const schoolSource = freshSchool ?? user?.school ?? null;
   const school: CardSchoolInfo = {
-    schoolName: user?.school?.name ?? "-",
-    kecamatan: isMockEnabled() ? MOCK_CARD_KECAMATAN : null,
-    kabupaten: isMockEnabled() ? MOCK_CARD_KABUPATEN : null,
+    schoolName: schoolSource?.name ?? "-",
+    kecamatan: schoolSource?.kecamatan ?? null,
+    kabupaten: schoolSource?.kabupaten ?? null,
   };
 
   // Tanpa retry otomatis dan tanpa klik ganda: tiap panggilan sukses membuat QR
@@ -84,7 +87,13 @@ function StudentAccountsManagement() {
     if (target.qr_regenerated_at && !acknowledged) return;
     setConfirmTarget(null);
 
+    // Ambil ulang data sekolah (kecamatan/kabupaten bisa baru diubah Super Admin)
+    // bersamaan dengan pembuatan kartu, supaya nilai terbaru yang tercetak.
+    const mePromise = getMeApi();
     const result = await dispatch(regenerateQrBatch([target.student_id]));
+    const me = await mePromise;
+    if (me.ok && me.data.school) setFreshSchool(me.data.school);
+
     if (regenerateQrBatch.fulfilled.match(result) && result.payload.payloads[target.student_id]) {
       setPrintInitialIds([target.student_id]);
       setIsPrintOpen(true);

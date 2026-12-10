@@ -7,5 +7,10 @@ export const mockUser: User = {
   role: "teacher",
   name: "Bu Nisrina",
   nip: "198901012020012001",
-  school: { id: 1, name: "SD Negeri Contoh" },
+  school: {
+    id: 1,
+    name: "SD Negeri Contoh",
+    kecamatan: "Pangalengan Margamukti Sukamaju Kidul",
+    kabupaten: "Kabupaten Bandung Barat",
+  },
 };

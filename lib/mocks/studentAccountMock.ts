@@ -3,10 +3,6 @@ import { StudentCredential } from "@/lib/types/studentAccountType";
 // Data contoh kartu QR. Sengaja ada 6 siswa (bukan kelipatan 4); 4 siswa pertama
 // bernama panjang (38-43 karakter) dan kecamatan juga panjang untuk menguji tata
 // letak kartu.
-export const MOCK_CARD_KECAMATAN = "Pangalengan Margamukti Sukamaju Kidul";
-// Nilai kabupaten/kota ditulis lengkap dengan jenisnya, ditampilkan apa adanya.
-export const MOCK_CARD_KABUPATEN = "Kabupaten Bandung Barat";
-
 // Contoh status kartu: siswa 3 sudah pernah dibuatkan kartu (null = belum pernah).
 const ISSUED_AT = "2026-11-20T01:15:00Z"; // ISO 8601 UTC (akhiran Z), dikonversi ke Asia/Jakarta di UI
 
