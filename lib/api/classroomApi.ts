@@ -122,7 +122,7 @@ export async function getClassroomDashboardApi(): Promise<ApiResult<ClassroomDas
 
   const activeApiStudents = students.data.filter((student) => student.status === "active");
   const byPoints = [...activeApiStudents].sort(
-    (a, b) => b.poin - a.poin || a.fullname.localeCompare(b.fullname)
+    (a, b) => (b.poin ?? 0) - (a.poin ?? 0) || a.fullname.localeCompare(b.fullname)
   );
   const localRank = new Map(byPoints.map((student, index) => [student.id, index + 1]));
 
@@ -137,7 +137,9 @@ export async function getClassroomDashboardApi(): Promise<ApiResult<ClassroomDas
     .sort((a, b) => a.class_rank - b.class_rank || a.name.localeCompare(b.name));
 
   const filledCount = mapped.filter((student) => student.today_status === "filled").length;
-  const totalPoints = mapped.reduce((sum, student) => sum + student.points, 0);
+  // Rata-rata hanya dari siswa yang poinnya tersedia (null tidak dihitung sebagai 0).
+  const withPoints = mapped.filter((student) => student.points !== null);
+  const totalPoints = withPoints.reduce((sum, student) => sum + (student.points ?? 0), 0);
 
   return {
     ok: true,
@@ -148,7 +150,7 @@ export async function getClassroomDashboardApi(): Promise<ApiResult<ClassroomDas
         total_students: mapped.length,
         filled_today: filledCount,
         not_filled_today: mapped.length - filledCount,
-        average_points: mapped.length ? Math.round(totalPoints / mapped.length) : 0,
+        average_points: withPoints.length ? Math.round(totalPoints / withPoints.length) : null,
       },
       students: mapped,
     },

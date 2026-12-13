@@ -5,7 +5,7 @@ export type ClassroomSummary = {
   total_students: number;
   filled_today: number;
   not_filled_today: number;
-  average_points: number;
+  average_points: number | null; // null bila tidak ada siswa dengan poin tersedia
 };
 
 export type ClassroomDashboardData = {

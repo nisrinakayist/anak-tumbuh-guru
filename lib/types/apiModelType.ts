@@ -8,13 +8,17 @@ export type ApiStudent = {
   nisn: string;
   gender: "laki-laki" | "perempuan";
   photo: string | null;
-  poin: number;
+  // null bila poin tidak tersedia (mis. siswa non-premium): jangan tampilkan 0.
+  poin: number | null;
   status: "active" | "inactive" | "graduated";
   school: { id: number; name: string };
   username: string;
   // Hanya dikirim untuk Teacher (kontrak masih draf): ISO waktu kartu QR terakhir
   // dibuat, null bila belum pernah. undefined = field belum ada di respons.
   qr_regenerated_at?: string | null;
+  // Status premium (FEAT-PREM-001). Opsional: respons lama belum memuatnya.
+  is_premium?: boolean;
+  premium_until?: string | null; // ISO UTC; tampilkan Asia/Jakarta
 };
 
 export type ApiTeacherDashboard = {

@@ -16,7 +16,11 @@ export type Student = {
   // URL foto terproteksi dari backend (null = belum ada foto).
   photo?: string | null;
   status: StudentStatus;
-  points: number;
+  // null = poin tidak tersedia: tampilkan "—", jangan 0.
+  points: number | null;
+  // Penanda premium (hanya lihat). null = backend belum mengirim statusnya.
+  is_premium: boolean | null;
+  premium_until: string | null;
   level: number;
   class_rank: number;
   today_status: FillStatus;

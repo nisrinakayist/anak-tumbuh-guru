@@ -56,7 +56,7 @@ function ClassroomMonitoring() {
         />
         <SummaryCard
           label="Rata-rata Poin"
-          value={summary?.average_points ?? 0}
+          value={summary?.average_points ?? "—"}
           icon={CiTrophy}
         />
       </div>

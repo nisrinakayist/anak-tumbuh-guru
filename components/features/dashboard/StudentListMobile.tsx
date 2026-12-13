@@ -1,6 +1,7 @@
 import { Student } from "@/lib/types/studentType";
 import StudentAvatar from "@/components/features/students/StudentAvatar";
 import FillStatusBadge from "@/components/features/dashboard/FillStatusBadge";
+import PremiumBadge from "@/components/features/students/PremiumBadge";
 
 type StudentListMobileProps = {
   students: Student[];
@@ -20,6 +21,9 @@ function StudentListMobile({ students, onChangePhoto }: StudentListMobileProps) 
                   #{student.class_rank} · {student.name}
                 </p>
                 <p className="mt-1 text-xs text-primary-900/45">NISN {student.nis}</p>
+                <div className="mt-1">
+                  <PremiumBadge isPremium={student.is_premium} until={student.premium_until} />
+                </div>
               </div>
             </div>
             <FillStatusBadge status={student.today_status} />
@@ -27,7 +31,7 @@ function StudentListMobile({ students, onChangePhoto }: StudentListMobileProps) 
           <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
             <div>
               <p className="text-primary-900/45">Poin</p>
-              <p className="mt-1 font-bold text-primary-900">{student.points}</p>
+              <p className="mt-1 font-bold text-primary-900">{student.points ?? "—"}</p>
             </div>
             <div>
               <p className="text-primary-900/45">Level</p>

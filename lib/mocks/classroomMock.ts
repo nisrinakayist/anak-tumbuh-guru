@@ -23,6 +23,8 @@ export const mockStudents: Student[] = mockStudentNames.map((name, index) => ({
   gender: index % 2 === 0 ? "L" : "P",
   status: "active",
   points: 100 - index * 6,
+  is_premium: index % 3 !== 2,
+  premium_until: index % 3 !== 2 ? "2027-01-31T16:59:59Z" : null,
   level: Math.max(1, 5 - Math.floor(index / 2)),
   class_rank: index + 1,
   today_status: index < 7 ? "filled" : "not_filled",
@@ -43,7 +45,7 @@ export const getMockClassroomDashboard = (): ClassroomDashboardData => ({
     filled_today: mockStudents.filter((s) => s.today_status === "filled").length,
     not_filled_today: mockStudents.filter((s) => s.today_status === "not_filled").length,
     average_points: Math.round(
-      mockStudents.reduce((sum, s) => sum + s.points, 0) / mockStudents.length
+      mockStudents.reduce((sum, s) => sum + (s.points ?? 0), 0) / mockStudents.length
     ),
   },
   students: mockStudents,

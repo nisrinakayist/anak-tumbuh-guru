@@ -1,6 +1,7 @@
 import { Student } from "@/lib/types/studentType";
 import StudentAvatar from "@/components/features/students/StudentAvatar";
 import FillStatusBadge from "@/components/features/dashboard/FillStatusBadge";
+import PremiumBadge from "@/components/features/students/PremiumBadge";
 
 type StudentTableProps = {
   students: Student[];
@@ -32,13 +33,16 @@ function StudentTable({ students, onChangePhoto }: StudentTableProps) {
                   <div>
                     <p className="font-extrabold text-primary-900">{student.name}</p>
                     <p className="text-xs text-primary-900/45">NISN {student.nis}</p>
+                    <div className="mt-1">
+                      <PremiumBadge isPremium={student.is_premium} until={student.premium_until} />
+                    </div>
                   </div>
                 </div>
               </td>
               <td className="px-5 py-4">
                 <FillStatusBadge status={student.today_status} />
               </td>
-              <td className="px-5 py-4 font-bold text-primary-900">{student.points}</td>
+              <td className="px-5 py-4 font-bold text-primary-900">{student.points ?? "—"}</td>
               <td className="px-5 py-4 font-bold text-primary-900">Lv. {student.level}</td>
               {onChangePhoto && (
                 <td className="px-5 py-4">

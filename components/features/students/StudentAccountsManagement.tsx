@@ -6,9 +6,13 @@ import { AppDispatch, RootState } from "@/redux/store";
 import {
   fetchStudentCredentials,
   regenerateQrBatch,
+  createClassQrCards,
   clearQrMessages,
   clearQrPayloads,
+  clearClassMessages,
 } from "@/redux/features/studentAccount/studentAccountSlice";
+import useCooldown from "@/hook/useCooldown";
+import { RATE_LIMIT_MESSAGE } from "@/lib/api/client";
 import useAuth from "@/hook/useAuth";
 import { getMeApi } from "@/lib/api/authApi";
 import { UserSchool } from "@/lib/types/userType";
@@ -32,9 +36,21 @@ function StudentAccountsManagement() {
 
   const dispatch = useDispatch<AppDispatch>();
   const { user } = useAuth();
-  const { credentials, loading, error, qrPayloads, qrBusyIds, qrMessage, qrError } = useSelector(
-    (state: RootState) => state.studentAccount
-  );
+  const {
+    credentials,
+    loading,
+    error,
+    qrPayloads,
+    qrBusyIds,
+    qrMessage,
+    qrError,
+    classBusy,
+    classInfo,
+    classError,
+    classUncertain,
+    classCardNames,
+  } = useSelector((state: RootState) => state.studentAccount);
+  const { remaining: classCooldown, start: startClassCooldown } = useCooldown();
 
   useEffect(() => {
     dispatch(fetchStudentCredentials());
@@ -46,19 +62,40 @@ function StudentAccountsManagement() {
 
   const readyIds = useMemo(() => Object.keys(qrPayloads).map(Number), [qrPayloads]);
 
-  const printableQrs = useMemo<PrintableQr[]>(
-    () =>
-      credentials
-        .filter((credential) => qrPayloads[credential.student_id])
-        .map((credential) => ({
-          student_id: credential.student_id,
-          name: credential.name,
-          nis: credential.nis,
-          class_label: credential.class_group_name,
-          qr_payload: qrPayloads[credential.student_id],
-        })),
-    [credentials, qrPayloads]
-  );
+  const printableQrs = useMemo<PrintableQr[]>(() => {
+    const known = credentials
+      .filter((credential) => qrPayloads[credential.student_id])
+      .map((credential) => ({
+        student_id: credential.student_id,
+        name: credential.name,
+        nis: credential.nis,
+        class_label: credential.class_group_name,
+        qr_payload: qrPayloads[credential.student_id],
+      }));
+
+    // Kartu sekelas untuk siswa yang belum ada di daftar yang sedang tampil.
+    const knownIds = new Set(known.map((item) => item.student_id));
+    const extra = Object.keys(qrPayloads)
+      .map(Number)
+      .filter((id) => !knownIds.has(id))
+      .map((id) => ({
+        student_id: id,
+        name: classCardNames[id] ?? `Siswa ${id}`,
+        nis: String(id),
+        class_label: "",
+        qr_payload: qrPayloads[id],
+      }));
+
+    return [...known, ...extra];
+  }, [credentials, qrPayloads, classCardNames]);
+
+  // Perkiraan tampilan: siswa aktif yang belum punya kartu. null = ada siswa aktif yang
+  // statusnya belum diketahui (backend belum mengirim qr_regenerated_at).
+  const activeCredentials = credentials.filter((credential) => credential.status === "active");
+  const hasUnknown = activeCredentials.some((credential) => credential.qr_regenerated_at === undefined);
+  const pendingEstimate = hasUnknown
+    ? null
+    : activeCredentials.filter((credential) => credential.qr_regenerated_at === null).length;
 
   // Data sekolah di kartu dari school pada GET /auth/me: {id, name, kecamatan,
   // kabupaten}. Nilai null/belum ada ditampilkan sebagai peringatan di pratinjau,
@@ -69,6 +106,15 @@ function StudentAccountsManagement() {
     kecamatan: schoolSource?.kecamatan ?? null,
     kabupaten: schoolSource?.kabupaten ?? null,
   };
+
+  // Peringatan wilayah kosong (kartu tetap bisa dicetak tanpa bagian yang kosong).
+  const missingRegion = [!school.kecamatan && "kecamatan", !school.kabupaten && "kabupaten/kota"].filter(
+    Boolean
+  );
+  const regionWarning =
+    schoolSource && missingRegion.length
+      ? `Nama ${missingRegion.join(" dan ")} sekolah belum diisi. Kartu tetap bisa dicetak tanpa bagian yang kosong; minta Super Admin melengkapinya.`
+      : null;
 
   // Tanpa retry otomatis dan tanpa klik ganda: tiap panggilan sukses membuat QR
   // baru dan membatalkan yang lama.
@@ -100,6 +146,28 @@ function StudentAccountsManagement() {
     }
   };
 
+  // Kartu sekelas: TIDAK idempoten, tanpa retry otomatis, tombol terkunci saat proses.
+  const handleCreateClassCards = async () => {
+    if (classBusy || classCooldown > 0) return;
+
+    const result = await dispatch(createClassQrCards());
+
+    if (createClassQrCards.fulfilled.match(result)) {
+      setFreshSchool(result.payload.school);
+      dispatch(fetchStudentCredentials()); // sinkronkan lencana kartu di tabel
+      const ids = result.payload.cards.map((card) => card.student_id);
+      if (ids.length) {
+        setPrintInitialIds(ids);
+        setIsPrintOpen(true);
+      }
+      return;
+    }
+
+    if (result.payload?.message === RATE_LIMIT_MESSAGE) startClassCooldown(60);
+    // Respons tidak diterima: kartu mungkin sudah dibuat, muat ulang daftar untuk memeriksa.
+    if (result.payload?.uncertain) dispatch(fetchStudentCredentials());
+  };
+
   const handleOpenPrintList = () => {
     setPrintInitialIds(readyIds);
     setIsPrintOpen(true);
@@ -115,7 +183,69 @@ function StudentAccountsManagement() {
         </p>
       </div>
 
-      <QrActionPanel readyToPrintCount={printableQrs.length} onOpenPrintList={handleOpenPrintList} />
+      <QrActionPanel
+        readyToPrintCount={printableQrs.length}
+        onOpenPrintList={handleOpenPrintList}
+        pendingEstimate={pendingEstimate}
+        activeStudentCount={activeCredentials.length}
+        classBusy={classBusy}
+        cooldownSeconds={classCooldown}
+        onCreateClassCards={handleCreateClassCards}
+        regionWarning={regionWarning}
+      />
+
+      {classInfo && classInfo.created > 0 && (
+        <div className="flex items-start justify-between gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 p-3 text-sm font-bold text-emerald-700">
+          <span>
+            {classInfo.created} kartu dibuat
+            {classInfo.skipped > 0
+              ? `; ${classInfo.skipped} siswa dilewati karena sudah pernah dibuatkan kartu`
+              : ""}
+            . Cetak sebelum menutup halaman.
+          </span>
+          <button
+            type="button"
+            onClick={() => dispatch(clearClassMessages())}
+            className="rounded-lg px-2 font-black text-emerald-600 transition hover:bg-emerald-100"
+            aria-label="Tutup pesan"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {classInfo && classInfo.created === 0 && (
+        <div className="flex items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-800">
+          <span>
+            Tidak ada kartu baru dibuat. Tidak ada siswa aktif yang belum pernah dibuatkan kartu
+            {classInfo.skipped > 0 ? ` (${classInfo.skipped} siswa dilewati)` : ""}. Untuk kartu yang
+            hilang, gunakan &ldquo;Buat kartu&rdquo; pada siswa tersebut.
+          </span>
+          <button
+            type="button"
+            onClick={() => dispatch(clearClassMessages())}
+            className="rounded-lg px-2 font-black text-amber-700 transition hover:bg-amber-100"
+            aria-label="Tutup pesan"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {classError && (
+        <div className="space-y-2">
+          <ErrorAlert message={classError} onClose={() => dispatch(clearClassMessages())} />
+          {classUncertain && (
+            <p className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">
+              Respons dari server tidak diterima, jadi kartu MUNGKIN sudah dibuat. Jangan menekan
+              tombol lagi dulu. Periksa kolom &ldquo;Kartu QR&rdquo; pada daftar siswa di bawah (daftar
+              dimuat ulang otomatis). Siswa yang sudah tercatat &ldquo;Sudah pernah dibuat&rdquo; tetapi
+              kartunya tidak muncul di layar bisa dibuatkan kartu ulang lewat &ldquo;Buat kartu&rdquo;
+              pada siswa tersebut.
+            </p>
+          )}
+        </div>
+      )}
 
       {qrMessage && (
         <div className="flex items-start justify-between gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 p-3 text-sm font-bold text-emerald-700">

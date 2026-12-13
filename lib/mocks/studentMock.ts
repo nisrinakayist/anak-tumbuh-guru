@@ -13,6 +13,8 @@ export const buildMockAddStudent = (payload: AddStudentPayload): Student => {
     gender: payload.gender,
     status: "active",
     points: 0,
+    is_premium: false,
+    premium_until: null,
     level: 1,
     class_rank: mockStudents.length + 1,
     today_status: "not_filled",

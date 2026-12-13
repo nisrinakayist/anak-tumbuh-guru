@@ -7,6 +7,7 @@ import JSZip from "jszip";
 import { CiViewList, CiExport } from "react-icons/ci";
 import { CardSchoolInfo, PrintableQr } from "@/lib/types/studentAccountType";
 import QrSheetCard, { CardQr } from "@/components/features/students/QrSheetCard";
+import { CARD_WEB_LABEL, CARD_WEB_URL } from "@/lib/constants/cardConfig";
 
 type QrPrintModalProps = {
   items: PrintableQr[];
@@ -32,6 +33,7 @@ const chunk = <T,>(list: T[], size: number): T[][] => {
 function QrPrintModal({ items, school, initialSelectedIds, onClose, onClear }: QrPrintModalProps) {
   const [selectedIds, setSelectedIds] = useState<number[]>(initialSelectedIds);
   const [qrEntries, setQrEntries] = useState<Record<number, CardQr>>({});
+  const [webQr, setWebQr] = useState<CardQr | null>(null);
   const [generateFailed, setGenerateFailed] = useState(false);
   const [isZipping, setIsZipping] = useState(false);
 
@@ -65,12 +67,30 @@ function QrPrintModal({ items, school, initialSelectedIds, onClose, onClear }: Q
     };
   }, [items]);
 
+  // QR web: statis, sama di semua kartu (alamat resmi dari Pemilik).
+  useEffect(() => {
+    let cancelled = false;
+
+    const modules = QRCode.create(CARD_WEB_URL, { errorCorrectionLevel: "M" }).modules.size;
+    QRCode.toDataURL(CARD_WEB_URL, { errorCorrectionLevel: "M", margin: 0, width: modules * 20 })
+      .then((dataUrl) => {
+        if (!cancelled) setWebQr({ dataUrl, modules });
+      })
+      .catch(() => {
+        if (!cancelled) setGenerateFailed(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const selectedItems = useMemo(
     () => items.filter((item) => selectedIds.includes(item.student_id)),
     [items, selectedIds]
   );
   const sheets = useMemo(() => chunk(selectedItems, CARDS_PER_SHEET), [selectedItems]);
-  const allReady = selectedItems.every((item) => qrEntries[item.student_id]);
+  const allReady = Boolean(webQr) && selectedItems.every((item) => qrEntries[item.student_id]);
 
   const toggle = (studentId: number) =>
     setSelectedIds((current) =>
@@ -174,12 +194,14 @@ function QrPrintModal({ items, school, initialSelectedIds, onClose, onClear }: Q
           <div className="rounded-2xl border border-primary-100 bg-primary-50/60 px-3 py-2 text-xs font-semibold text-primary-900/70">
             <p className="font-black text-primary-900">Cara memakai kartu</p>
             <p className="mt-1">
-              Siswa memindai QR di kartu pada halaman login aplikasi siswa untuk masuk tanpa
-              mengetik NISN dan password.
+              QR kiri (&ldquo;{CARD_WEB_LABEL}&rdquo;) membuka aplikasi siswa di{" "}
+              <span className="font-black text-primary-900">{CARD_WEB_URL}</span>. QR kanan
+              adalah kunci masuk akun siswa: pindai di halaman login aplikasi siswa untuk masuk
+              tanpa mengetik NISN dan password.
             </p>
             <p className="mt-1 text-amber-800">
-              Sebelum mencetak kartu produksi, pastikan domain produksi aplikasi siswa sudah
-              dikonfirmasi dan HTTPS aktif, lalu uji pindai hasil cetak di minimal 2 HP.
+              Sebelum mencetak kartu produksi, uji pindai KEDUA QR dari hasil cetak di minimal 2
+              HP.
             </p>
           </div>
           <p className="text-xs font-semibold text-primary-900/55">
@@ -237,6 +259,8 @@ function QrPrintModal({ items, school, initialSelectedIds, onClose, onClear }: Q
                       kecamatan={school.kecamatan}
                       kabupaten={school.kabupaten}
                       qr={qrEntries[item.student_id] ?? null}
+                      webQr={webQr}
+                      webLabel={CARD_WEB_LABEL}
                     />
                   ))}
                 </div>

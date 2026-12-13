@@ -1,9 +1,10 @@
 import {
+  createClassQrCardsApi,
   getStudentCredentialsApi,
   regenerateQrApi,
   resetStudentPasswordApi,
 } from "@/lib/api/studentAccountApi";
-import { StudentCredential } from "@/lib/types/studentAccountType";
+import { ClassQrCardsResult, StudentCredential } from "@/lib/types/studentAccountType";
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 
 interface StudentAccountState {
@@ -17,6 +18,14 @@ interface StudentAccountState {
   qrBusyIds: number[];
   qrMessage: string | null;
   qrError: string | null;
+
+  // Kartu sekelas (POST /rombels/{id}/qr-cards).
+  classBusy: boolean;
+  classInfo: { created: number; skipped: number } | null;
+  classError: string | null;
+  // true = respons tidak diterima / galat server: kartu MUNGKIN sudah dibuat di server.
+  classUncertain: boolean;
+  classCardNames: Record<number, string>;
 
   resetBusy: boolean;
   resetMessage: string | null;
@@ -32,6 +41,12 @@ const initialState: StudentAccountState = {
   qrBusyIds: [],
   qrMessage: null,
   qrError: null,
+
+  classBusy: false,
+  classInfo: null,
+  classError: null,
+  classUncertain: false,
+  classCardNames: {},
 
   resetBusy: false,
   resetMessage: null,
@@ -66,6 +81,25 @@ export const regenerateQrBatch = createAsyncThunk<
   return { payloads, failed };
 });
 
+export type ClassCardsFailure = { message: string; uncertain: boolean };
+
+// Buat kartu sekelas. Tanpa retry otomatis (tidak idempoten). Galat tanpa respons
+// (status 0) atau 5xx ditandai "uncertain": transaksi mungkin sudah selesai di server.
+export const createClassQrCards = createAsyncThunk<
+  ClassQrCardsResult,
+  void,
+  { rejectValue: ClassCardsFailure }
+>("studentAccount/createClassQrCards", async (_, { rejectWithValue }) => {
+  const result = await createClassQrCardsApi();
+  if (!result.ok) {
+    return rejectWithValue({
+      message: result.error.message,
+      uncertain: result.status === 0 || result.status >= 500,
+    });
+  }
+  return result.data;
+});
+
 export const resetStudentPassword = createAsyncThunk<
   void,
   { studentId: number; newPassword: string },
@@ -92,12 +126,22 @@ const studentAccountSlice = createSlice({
       state.qrPayloads = {};
       state.qrMessage = null;
       state.qrError = null;
+      state.classInfo = null;
+      state.classError = null;
+      state.classUncertain = false;
+      state.classCardNames = {};
+    },
+    clearClassMessages: (state) => {
+      state.classInfo = null;
+      state.classError = null;
+      state.classUncertain = false;
     },
   },
   extraReducers: (builder) => {
     builder
       .addCase(fetchStudentCredentials.pending, (state) => {
-        state.loading = true;
+        // Muat ulang tanpa loader layar penuh bila daftar sudah ada (modal tetap terbuka).
+        state.loading = state.credentials.length === 0;
         state.error = null;
       })
       .addCase(fetchStudentCredentials.fulfilled, (state, action) => {
@@ -132,6 +176,27 @@ const studentAccountSlice = createSlice({
         state.qrError = action.error.message || "Gagal membuat QR";
       })
 
+      .addCase(createClassQrCards.pending, (state) => {
+        state.classBusy = true;
+        state.classInfo = null;
+        state.classError = null;
+        state.classUncertain = false;
+      })
+      .addCase(createClassQrCards.fulfilled, (state, action) => {
+        const { cards, meta } = action.payload;
+        state.classBusy = false;
+        cards.forEach((card) => {
+          state.qrPayloads[card.student_id] = card.qr_payload;
+          state.classCardNames[card.student_id] = card.fullname;
+        });
+        state.classInfo = { created: cards.length, skipped: meta.skipped_already_issued };
+      })
+      .addCase(createClassQrCards.rejected, (state, action) => {
+        state.classBusy = false;
+        state.classError = action.payload?.message ?? action.error.message ?? "Gagal membuat kartu sekelas";
+        state.classUncertain = action.payload?.uncertain ?? false;
+      })
+
       .addCase(resetStudentPassword.pending, (state) => {
         state.resetBusy = true;
         state.resetMessage = null;
@@ -148,5 +213,6 @@ const studentAccountSlice = createSlice({
   },
 });
 
-export const { clearQrMessages, clearResetMessages, clearQrPayloads } = studentAccountSlice.actions;
+export const { clearQrMessages, clearResetMessages, clearQrPayloads, clearClassMessages } =
+  studentAccountSlice.actions;
 export default studentAccountSlice.reducer;

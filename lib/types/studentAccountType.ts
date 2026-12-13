@@ -24,6 +24,26 @@ export type PrintableQr = {
   qr_payload: string;
 };
 
+// Respons POST /rombels/{rombel_id}/qr-cards (kartu sekelas). Hanya siswa aktif
+// yang BELUM pernah punya QR; cards [] adalah respons 200 yang sah.
+export type ClassQrCard = {
+  student_id: number;
+  fullname: string;
+  qr_payload: string;
+};
+
+export type ClassQrCardsResult = {
+  rombel: { id: number; name: string };
+  school: {
+    id: number;
+    name: string;
+    kecamatan: string | null;
+    kabupaten: string | null;
+  };
+  cards: ClassQrCard[];
+  meta: { total: number; skipped_already_issued: number };
+};
+
 // Data sekolah yang tercetak di kartu. kecamatan/kabupaten null = belum diisi
 // (kartu tetap bisa dicetak tanpa bagian yang kosong).
 export type CardSchoolInfo = {
