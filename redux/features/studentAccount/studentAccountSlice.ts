@@ -5,6 +5,7 @@ import {
   resetStudentPasswordApi,
 } from "@/lib/api/studentAccountApi";
 import { ClassQrCardsResult, StudentCredential } from "@/lib/types/studentAccountType";
+import { gradeLevelToLabel } from "@/lib/utils/mappers";
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 
 interface StudentAccountState {
@@ -26,6 +27,8 @@ interface StudentAccountState {
   // true = respons tidak diterima / galat server: kartu MUNGKIN sudah dibuat di server.
   classUncertain: boolean;
   classCardNames: Record<number, string>;
+  // "Kelas 5 · Cendekia" dari respons kartu sekelas; null bila grade_level belum dikirim.
+  classCardLabel: string | null;
 
   resetBusy: boolean;
   resetMessage: string | null;
@@ -47,6 +50,7 @@ const initialState: StudentAccountState = {
   classError: null,
   classUncertain: false,
   classCardNames: {},
+  classCardLabel: null,
 
   resetBusy: false,
   resetMessage: null,
@@ -130,6 +134,7 @@ const studentAccountSlice = createSlice({
       state.classError = null;
       state.classUncertain = false;
       state.classCardNames = {};
+      state.classCardLabel = null;
     },
     clearClassMessages: (state) => {
       state.classInfo = null;
@@ -183,8 +188,11 @@ const studentAccountSlice = createSlice({
         state.classUncertain = false;
       })
       .addCase(createClassQrCards.fulfilled, (state, action) => {
-        const { cards, meta } = action.payload;
+        const { cards, meta, rombel } = action.payload;
         state.classBusy = false;
+        state.classCardLabel = rombel.grade_level
+          ? `${gradeLevelToLabel(rombel.grade_level)} · ${rombel.name}`
+          : null;
         cards.forEach((card) => {
           state.qrPayloads[card.student_id] = card.qr_payload;
           state.classCardNames[card.student_id] = card.fullname;

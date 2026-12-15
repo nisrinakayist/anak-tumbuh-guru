@@ -34,6 +34,8 @@ export type RequestOptions = {
   // false bila pemanggil ingin menangani 401 sendiri.
   redirectOnUnauthorized?: boolean;
   signal?: AbortSignal;
+  // Batas waktu khusus permintaan yang lama diproses server (bawaan 20 detik).
+  timeoutMs?: number;
 };
 
 const buildQuery = (query?: Record<string, QueryValue>): string => {
@@ -81,13 +83,13 @@ const defaultMessage = (status: number): string => {
 export const REQUEST_TIMEOUT_MS = 20_000;
 
 // Gabungkan signal pemanggil (opsional) dengan batas waktu.
-const withTimeout = (signal?: AbortSignal) => {
+const withTimeout = (signal?: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS) => {
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, REQUEST_TIMEOUT_MS);
+  }, timeoutMs);
   signal?.addEventListener("abort", () => controller.abort(), { once: true });
   return {
     signal: controller.signal,
@@ -120,7 +122,7 @@ export async function apiRequest<T = unknown>(
   path: string,
   options: RequestOptions = {}
 ): Promise<ApiResult<T>> {
-  const { method = "GET", body, query, auth = true, redirectOnUnauthorized = true, signal } = options;
+  const { method = "GET", body, query, auth = true, redirectOnUnauthorized = true, signal, timeoutMs } = options;
 
   const headers: Record<string, string> = { Accept: "application/json" };
 
@@ -139,7 +141,7 @@ export async function apiRequest<T = unknown>(
   }
 
   let response: Response;
-  const guard = withTimeout(signal);
+  const guard = withTimeout(signal, timeoutMs);
   try {
     // Tanpa cookie: autentikasi hanya lewat header Authorization (jangan pakai
     // credentials: "include").

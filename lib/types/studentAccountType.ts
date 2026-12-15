@@ -33,7 +33,8 @@ export type ClassQrCard = {
 };
 
 export type ClassQrCardsResult = {
-  rombel: { id: number; name: string };
+  // grade_level ditambahkan FEAT-QR-002; belum ada di BE uji.
+  rombel: { id: number; name: string; grade_level?: number | null };
   school: {
     id: number;
     name: string;

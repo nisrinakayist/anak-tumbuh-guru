@@ -49,6 +49,7 @@ function StudentAccountsManagement() {
     classError,
     classUncertain,
     classCardNames,
+    classCardLabel,
   } = useSelector((state: RootState) => state.studentAccount);
   const { remaining: classCooldown, start: startClassCooldown } = useCooldown();
 
@@ -82,12 +83,13 @@ function StudentAccountsManagement() {
         student_id: id,
         name: classCardNames[id] ?? `Siswa ${id}`,
         nis: String(id),
-        class_label: "",
+        // Kelas sama dengan siswa lain di daftar (guru hanya punya satu rombel).
+        class_label: classCardLabel ?? credentials[0]?.class_group_name ?? "",
         qr_payload: qrPayloads[id],
       }));
 
     return [...known, ...extra];
-  }, [credentials, qrPayloads, classCardNames]);
+  }, [credentials, qrPayloads, classCardNames, classCardLabel]);
 
   // Perkiraan tampilan: siswa aktif yang belum punya kartu. null = ada siswa aktif yang
   // statusnya belum diketahui (backend belum mengirim qr_regenerated_at).

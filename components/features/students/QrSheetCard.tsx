@@ -12,6 +12,7 @@ type QrSheetCardProps = {
   qr: CardQr | null; // QR akun siswa (qr_payload, unik per siswa)
   webQr: CardQr | null; // QR web (sama di semua kartu)
   webLabel: string; // label di bawah QR web
+  accountLabel: string; // label di bawah QR akun
 };
 
 // Ukuran simbol QR (area modul) 3,5 cm, error correction M. Quiet zone 4 modul
@@ -20,16 +21,34 @@ type QrSheetCardProps = {
 export const QR_SYMBOL_MM = 35;
 const QUIET_ZONE_MODULES = 4;
 
-// Ukuran huruf mengecil untuk teks panjang supaya tidak memecah tata letak.
-const nameSize = (length: number) =>
-  length > 38 ? "text-[11pt]" : length > 28 ? "text-[12.5pt]" : "text-[13.5pt]";
-const footerSize = (length: number) =>
-  length > 52 ? "text-[7pt]" : length > 34 ? "text-[8pt]" : "text-[9.5pt]";
+// Ukuran huruf mengecil untuk teks panjang supaya kartu tidak terpotong.
+// Batas BE: nama sekolah 150, kecamatan 100, kabupaten 100 karakter.
+const nameSize = (length: number) => {
+  if (length > 70) return "text-[9pt]";
+  if (length > 38) return "text-[10.5pt]";
+  if (length > 28) return "text-[12pt]";
+  return "text-[13pt]";
+};
+const footerSize = (length: number) => {
+  if (length > 170) return "text-[5.5pt]";
+  if (length > 110) return "text-[6.5pt]";
+  if (length > 52) return "text-[7.5pt]";
+  return "text-[9pt]";
+};
+
+// "Kecamatan {kecamatan}, {kabupaten}". Bagian yang kosong dilewati (tidak pernah
+// tercetak "null"), dan awalan "Kecamatan" dari data tidak digandakan.
+const formatRegion = (kecamatan: string | null, kabupaten: string | null) => {
+  const district = kecamatan?.trim().replace(/^kecamatan\s+/i, "");
+  return [district ? `Kecamatan ${district}` : "", kabupaten?.trim() ?? ""]
+    .filter(Boolean)
+    .join(", ");
+};
 
 function QrImage({ qr, alt }: { qr: CardQr | null; alt: string }) {
   if (!qr) {
     return (
-      <div className="flex h-[44mm] w-[44mm] items-center justify-center bg-slate-100 text-[8pt] font-bold text-slate-400">
+      <div className="flex h-[43mm] w-[43mm] items-center justify-center bg-slate-100 text-[8pt] font-bold text-slate-400">
         Membuat QR...
       </div>
     );
@@ -49,11 +68,21 @@ function QrImage({ qr, alt }: { qr: CardQr | null; alt: string }) {
   );
 }
 
+// Panah digambar sebagai SVG (bukan warna latar) supaya tetap tercetak walau
+// opsi "grafik latar belakang" di dialog cetak dimatikan.
+function ArrowRight() {
+  return (
+    <svg viewBox="0 0 100 40" className="h-[5mm] w-[12mm] shrink-0" aria-hidden="true">
+      <path d="M0 15H64V0L100 20L64 40V25H0Z" fill="#000000" />
+    </svg>
+  );
+}
+
 // Satu kartu laporan kebiasaan, landscape 148,5 x 104,5 mm (seperempat A4
-// landscape; 2 kolom x 2 baris per lembar). Susunan sesuai KARTU-02: judul; dua QR
-// berdampingan dipisah garis tegak (kiri: QR web berlabel, kanan: QR akun siswa dengan
-// nama dan kelas di bawahnya); garis tebal; footer nama SD serta kecamatan - kabupaten.
-// Hitam-putih. Tanpa NISN, foto, logo, tanda panah, dan teks alamat web.
+// landscape; 2 kolom x 2 baris per lembar). Susunan desain final: judul; nama siswa;
+// kelas; dua QR sejajar dengan panah ke kanan (web dulu, lalu akun); garis tebal;
+// footer nama SD (kiri) dan wilayah (kanan). Hitam-putih, tanpa NISN, foto, logo,
+// dan teks alamat web.
 function QrSheetCard({
   name,
   classLabel,
@@ -63,42 +92,41 @@ function QrSheetCard({
   qr,
   webQr,
   webLabel,
+  accountLabel,
 }: QrSheetCardProps) {
-  const region = [kecamatan, kabupaten].filter(Boolean).join(" \u2013 ");
+  const region = formatRegion(kecamatan, kabupaten);
 
   return (
     <div className="qr-card flex h-full w-full flex-col overflow-hidden bg-white px-[9mm] py-[5mm] text-black">
-      <div className="text-center font-extrabold leading-tight">
-        <p className="text-[13pt] uppercase">Kartu Laporan</p>
-        <p className="text-[13pt]">Kebiasaan Anak Hebat</p>
+      <div className="text-center leading-tight">
+        <p className="text-[14pt] font-extrabold uppercase">Kartu Laporan</p>
+        <p className="text-[14pt] font-extrabold">Kebiasaan Anak Hebat</p>
+        <p
+          className={`mt-[1.5mm] line-clamp-2 font-bold [overflow-wrap:anywhere] ${nameSize(name.length)}`}
+        >
+          {name}
+        </p>
+        <p className="line-clamp-1 text-[10.5pt] [overflow-wrap:anywhere]">{classLabel}</p>
       </div>
 
-      {/* Sisa tinggi kartu: baris QR diletakkan di tengahnya supaya jarak atas dan bawah seimbang. */}
-      <div className="mt-[1.5mm] flex flex-1 flex-col justify-center">
-        <div className="flex items-stretch">
-          <div className="flex flex-1 flex-col items-center">
-            <QrImage qr={webQr} alt="QR web anakhebat" />
-            <p className="mt-[1mm] text-[10pt] leading-tight">{webLabel}</p>
-          </div>
-
-          <div className="w-[0.5mm] shrink-0 bg-black" />
-
-          <div className="flex flex-1 flex-col items-center px-[1mm] text-center">
-            <QrImage qr={qr} alt={`QR ${name}`} />
-            <p
-              className={`mt-[1mm] font-semibold leading-tight [overflow-wrap:anywhere] ${nameSize(name.length)}`}
-            >
-              {name}
-            </p>
-            <p className="text-[10.5pt] leading-tight [overflow-wrap:anywhere]">{classLabel}</p>
-          </div>
+      {/* Sisa tinggi kartu: baris QR diletakkan di tengahnya. */}
+      <div className="flex min-h-0 flex-1 items-center justify-center">
+        <div className="grid grid-cols-[auto_16mm_auto] items-center justify-items-center">
+          <QrImage qr={webQr} alt="QR web anakhebat" />
+          <ArrowRight />
+          <QrImage qr={qr} alt={`QR ${name}`} />
+          <p className="text-[9.5pt] leading-tight">{webLabel}</p>
+          <span />
+          <p className="text-[9.5pt] leading-tight">{accountLabel}</p>
         </div>
       </div>
 
-      <div className="mt-[1mm] h-[0.7mm] w-full bg-black" />
+      <div className="mt-[1mm] w-full shrink-0 border-t-[0.9mm] border-black" />
 
-      <div className="mt-[2mm] grid grid-cols-2 gap-x-[6mm] font-bold uppercase leading-tight">
-        <p className={`[overflow-wrap:anywhere] ${footerSize(schoolName.length)}`}>{schoolName}</p>
+      <div className="mt-[1.5mm] grid shrink-0 grid-cols-[2fr_3fr] gap-x-[5mm] font-bold leading-tight">
+        <p className={`uppercase [overflow-wrap:anywhere] ${footerSize(schoolName.length)}`}>
+          {schoolName}
+        </p>
         <p className={`[overflow-wrap:anywhere] ${footerSize(region.length)}`}>{region}</p>
       </div>
     </div>

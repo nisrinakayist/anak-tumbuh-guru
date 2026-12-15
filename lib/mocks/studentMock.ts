@@ -24,31 +24,45 @@ export const buildMockAddStudent = (payload: AddStudentPayload): Student => {
   return newStudent;
 };
 
-// Baris 4 sengaja invalid untuk mendemokan tampilan error di preview import.
-export const mockImportPreview: ImportPreviewResult = {
-  total_rows: 3,
-  valid_count: 2,
-  invalid_count: 1,
-  sample_valid: [
-    { row: 2, data: { name: "Keisha Ramadhani", nisn: "2025011", gender: "perempuan" } },
-    { row: 3, data: { name: "Lutfi Hakim", nisn: "2025012", gender: "laki-laki" } },
-  ],
-  invalid_rows: [
-    {
-      row: 4,
-      errors: {
-        name: ["Nama Lengkap wajib diisi"],
-        nisn: ["Nilai '2025011' kembar dengan baris 2 di file ini"],
-      },
-    },
-  ],
+// Data dummy import. Nama file menentukan skenario supaya semua alur bisa dicoba:
+//   mengandung "salah" -> preview menemukan kesalahan (tombol import nonaktif)
+//   mengandung "gagal" -> preview lolos, tetapi commit menolak (committed: false)
+//   selain itu         -> preview dan commit berhasil
+export const buildMockImportPreview = (fileName: string): ImportPreviewResult => {
+  const invalid = fileName.toLowerCase().includes("salah");
+  return {
+    total_rows: invalid ? 3 : 2,
+    valid_count: 2,
+    invalid_count: invalid ? 1 : 0,
+    sample_valid: [
+      { row: 2, data: { name: "Keisha Ramadhani", nisn: "2025011", gender: "perempuan" } },
+      { row: 3, data: { name: "Lutfi Hakim", nisn: "2025012", gender: "laki-laki" } },
+    ],
+    invalid_rows: invalid
+      ? [
+          {
+            row: 4,
+            errors: {
+              name: ["Nama Lengkap wajib diisi"],
+              nisn: ["Nilai '2025011' kembar dengan baris 2 di file ini"],
+            },
+          },
+        ]
+      : [],
+  };
 };
 
-export const buildMockImportCommit = (): ImportCommitResult => ({
-  batch_id: 1,
-  total_rows: 2,
-  processed_rows: 2,
-  successful_rows: 2,
-  rejected_rows: 0,
-  errors: [],
-});
+export const buildMockImportCommit = (fileName: string): ImportCommitResult => {
+  const rejected = fileName.toLowerCase().includes("gagal");
+  return {
+    batch_id: 1,
+    committed: !rejected,
+    total_rows: 2,
+    processed_rows: 2,
+    successful_rows: rejected ? 0 : 2,
+    rejected_rows: rejected ? 1 : 0,
+    errors: rejected
+      ? [{ row: 3, field: "nisn", code: "cross_school_nisn", message: "NISN terdaftar di sekolah lain." }]
+      : [],
+  };
+};

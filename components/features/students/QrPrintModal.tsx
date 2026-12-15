@@ -7,7 +7,7 @@ import JSZip from "jszip";
 import { CiViewList, CiExport } from "react-icons/ci";
 import { CardSchoolInfo, PrintableQr } from "@/lib/types/studentAccountType";
 import QrSheetCard, { CardQr } from "@/components/features/students/QrSheetCard";
-import { CARD_WEB_LABEL, CARD_WEB_URL } from "@/lib/constants/cardConfig";
+import { CARD_ACCOUNT_LABEL, CARD_WEB_LABEL, CARD_WEB_URL } from "@/lib/constants/cardConfig";
 
 type QrPrintModalProps = {
   items: PrintableQr[];
@@ -261,6 +261,7 @@ function QrPrintModal({ items, school, initialSelectedIds, onClose, onClear }: Q
                       qr={qrEntries[item.student_id] ?? null}
                       webQr={webQr}
                       webLabel={CARD_WEB_LABEL}
+                      accountLabel={CARD_ACCOUNT_LABEL}
                     />
                   ))}
                 </div>

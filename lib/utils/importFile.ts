@@ -1,8 +1,6 @@
-// Batas import Excel dari backend: hanya .xlsx, maksimal 4 MB dan 200 baris.
-// Jumlah baris baru bisa diperiksa server (422 bila lebih), jadi di sisi
-// browser hanya format dan ukuran yang dicek.
+// Batas import siswa dari backend: hanya .xlsx, maksimal 4 MB. Batas jumlah baris
+// diperiksa server (422 berisi pesannya) dan sengaja tidak ditulis di FE.
 export const IMPORT_MAX_BYTES = 4 * 1024 * 1024;
-export const IMPORT_MAX_ROWS = 200;
 
 export const validateImportFile = (file: File): string | null => {
   if (!file.name.toLowerCase().endsWith(".xlsx")) {

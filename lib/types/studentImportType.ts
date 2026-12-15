@@ -1,5 +1,5 @@
-// Alur import Excel siswa (API Contract v1.2 §18):
-//   Preview (POST /student-imports/preview, file .xlsx)
+// Alur import Excel siswa (all-or-nothing, IMP-AON-01):
+//   Preview (POST /student-imports/preview, file .xlsx + rombel_id)
 //   -> Commit (POST /student-imports/commit, file yang sama + rombel_id)
 // Commit diproses sinkron: hasil langsung ada di response.
 
@@ -22,6 +22,10 @@ export type ImportPreviewResult = {
   invalid_count: number;
   invalid_rows: ImportInvalidRow[];
   sample_valid: ImportSampleRow[];
+  // Ditambahkan FEAT-ADMIN-002b; belum ada di BE uji. Tanpa keduanya, preview
+  // yang lolos belum menjamin commit lolos.
+  errors?: ImportCommitError[];
+  can_commit?: boolean;
 };
 
 export type ImportCommitError = {
@@ -33,6 +37,8 @@ export type ImportCommitError = {
 
 export type ImportCommitResult = {
   batch_id: number;
+  // false = TIDAK ADA siswa yang disimpan (walau HTTP 200).
+  committed?: boolean;
   total_rows: number;
   processed_rows: number;
   successful_rows: number;
@@ -41,6 +47,14 @@ export type ImportCommitResult = {
 };
 
 // GET /student-imports/status/{batchId}: membaca hasil batch yang sudah selesai.
+// Galat request preview/commit (bukan galat per baris).
+export type ImportFailure = {
+  message: string;
+  details: string[];
+  // true = respons commit tidak diterima: data mungkin sudah tersimpan.
+  uncertain: boolean;
+};
+
 export type ImportBatchStatus = {
   batch_id: number;
   status: string;

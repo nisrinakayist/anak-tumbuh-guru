@@ -5,8 +5,10 @@ import {
 } from "@/lib/api/studentApi";
 import {
   ImportCommitResult,
+  ImportFailure,
   ImportPreviewResult,
 } from "@/lib/types/studentImportType";
+import { ApiFailure } from "@/lib/types/apiType";
 import { AddStudentOutcome, AddStudentPayload } from "@/lib/types/studentType";
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 
@@ -22,7 +24,7 @@ interface StudentState {
 
   importStep: ImportStep;
   importLoading: boolean;
-  importError: string | null;
+  importError: ImportFailure | null;
   importPreview: ImportPreviewResult | null;
   importResult: ImportCommitResult | null;
 }
@@ -45,25 +47,42 @@ export const addStudent = createAsyncThunk<AddStudentOutcome, AddStudentPayload>
   async (payload) => addStudentApi(payload)
 );
 
+// 422 ditampilkan apa adanya (pesan + details). Kode lain dipetakan ke pesan manusia.
+const IMPORT_MESSAGES: Record<string, string> = {
+  forbidden: "Anda tidak berwenang mengimpor siswa ke rombel ini.",
+  cross_school_nisn: "Ada NISN yang sudah terdaftar di sekolah lain.",
+  duplicate_assignment: "Ada siswa yang sudah terdaftar di rombel.",
+  assignment_conflict: "Ada siswa yang penempatan kelasnya bertentangan dengan data saat ini.",
+};
+
+const toImportFailure = (result: ApiFailure, isCommit: boolean): ImportFailure => {
+  const { code, message, details } = result.error;
+  return {
+    message: result.status === 422 ? message : (IMPORT_MESSAGES[code] ?? message),
+    details: details.map((item) => item.reason ?? item.message ?? "").filter(Boolean),
+    uncertain: isCommit && (result.status === 0 || result.status >= 500),
+  };
+};
+
 // File TIDAK disimpan di Redux (tidak serializable); wizard memegangnya dan
 // mengirimnya lagi saat commit, sesuai kontrak backend.
 export const previewStudentImport = createAsyncThunk<
   ImportPreviewResult,
   File,
-  { rejectValue: string }
+  { rejectValue: ImportFailure }
 >("student/previewImport", async (file, { rejectWithValue }) => {
   const result = await previewStudentImportApi(file);
-  if (!result.ok) return rejectWithValue(result.error.message);
+  if (!result.ok) return rejectWithValue(toImportFailure(result, false));
   return result.data;
 });
 
 export const commitStudentImport = createAsyncThunk<
   ImportCommitResult,
   File,
-  { rejectValue: string }
+  { rejectValue: ImportFailure }
 >("student/commitImport", async (file, { rejectWithValue }) => {
   const result = await commitStudentImportApi(file);
-  if (!result.ok) return rejectWithValue(result.error.message);
+  if (!result.ok) return rejectWithValue(toImportFailure(result, true));
   return result.data;
 });
 
@@ -113,6 +132,8 @@ const studentSlice = createSlice({
       .addCase(previewStudentImport.pending, (state) => {
         state.importLoading = true;
         state.importError = null;
+        state.importPreview = null;
+        state.importStep = "idle";
       })
       .addCase(previewStudentImport.fulfilled, (state, action) => {
         state.importLoading = false;
@@ -121,7 +142,11 @@ const studentSlice = createSlice({
       })
       .addCase(previewStudentImport.rejected, (state, action) => {
         state.importLoading = false;
-        state.importError = action.payload ?? action.error.message ?? "File gagal divalidasi";
+        state.importError = action.payload ?? {
+          message: action.error.message ?? "File gagal divalidasi",
+          details: [],
+          uncertain: false,
+        };
       })
 
       // Commit import
@@ -136,7 +161,16 @@ const studentSlice = createSlice({
       })
       .addCase(commitStudentImport.rejected, (state, action) => {
         state.importLoading = false;
-        state.importError = action.payload ?? action.error.message ?? "Import gagal diproses";
+        state.importError = action.payload ?? {
+          message: action.error.message ?? "Import gagal diproses",
+          details: [],
+          uncertain: true,
+        };
+        // Hasil tidak pasti: tombol import disembunyikan, harus mulai dari file lagi.
+        if (state.importError.uncertain) {
+          state.importStep = "idle";
+          state.importPreview = null;
+        }
       });
   },
 });

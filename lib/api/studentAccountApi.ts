@@ -28,7 +28,9 @@ export async function getStudentCredentialsApi(): Promise<ApiResult<StudentCrede
       student_id: student.id,
       name: student.fullname,
       nis: student.nisn,
-      class_group_name: `${info.data.classGroup.education_level} · ${info.data.classGroup.name}`,
+      class_group_name: [info.data.classGroup.education_level, info.data.classGroup.name]
+        .filter((part) => part !== "-")
+        .join(" · "),
       academic_year: info.data.classGroup.academic_year,
       status: student.status,
       qr_regenerated_at: student.qr_regenerated_at,
@@ -109,30 +111,10 @@ export async function createClassQrCardsApi(): Promise<ApiResult<ClassQrCardsRes
   const rombel = await resolveRombelId();
   if (!rombel.ok) return rombel;
 
-  // Batas waktu 60 detik: bila lewat, hasilnya TIDAK PASTI (server mungkin sudah membuat
-  // kartu), jadi dilaporkan sebagai galat tanpa respons (status 0), tanpa mengulang.
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 60_000);
-
-  try {
-    return await apiRequest<ClassQrCardsResult>(`/rombels/${rombel.data}/qr-cards`, {
-      method: "POST",
-      signal: controller.signal,
-    });
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      return {
-        ok: false,
-        status: 0,
-        error: {
-          code: "timeout",
-          message: "Permintaan melewati batas waktu 60 detik.",
-          details: [],
-        },
-      };
-    }
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
+  // Batas waktu 60 detik: bila lewat, client mengembalikan galat tanpa respons
+  // (status 0) yang berarti hasilnya TIDAK PASTI. Tidak diulang otomatis.
+  return apiRequest<ClassQrCardsResult>(`/rombels/${rombel.data}/qr-cards`, {
+    method: "POST",
+    timeoutMs: 60_000,
+  });
 }

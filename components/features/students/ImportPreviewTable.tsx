@@ -1,51 +1,28 @@
 import { ImportPreviewResult } from "@/lib/types/studentImportType";
+import ImportErrorTable, { ImportRowError } from "@/components/features/students/ImportErrorTable";
 
 type ImportPreviewTableProps = {
   preview: ImportPreviewResult;
 };
 
-const FIELD_LABEL: Record<string, string> = {
-  name: "Nama Lengkap",
-  nisn: "NISN",
-  gender: "Gender",
-  general: "Umum",
-};
+// errors[] (bila sudah dikirim backend) lebih lengkap daripada invalid_rows.
+const toRowErrors = (preview: ImportPreviewResult): ImportRowError[] =>
+  preview.errors?.length
+    ? preview.errors
+    : preview.invalid_rows.flatMap((row) =>
+        Object.entries(row.errors).flatMap(([field, messages]) =>
+          messages.map((message) => ({ row: row.row, field, message }))
+        )
+      );
 
 // Backend hanya mengirim 5 contoh baris valid dan SELURUH baris yang error,
 // jadi tabel contoh dan daftar error ditampilkan terpisah.
 function ImportPreviewTable({ preview }: ImportPreviewTableProps) {
+  const errors = toRowErrors(preview);
+
   return (
     <div className="space-y-4">
-      {preview.invalid_rows.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-red-100">
-          <table className="w-full min-w-[480px] text-left text-xs">
-            <thead className="bg-red-50 text-red-700">
-              <tr>
-                <th className="px-3 py-3 font-bold">Baris Excel</th>
-                <th className="px-3 py-3 font-bold">Masalah</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-red-50">
-              {preview.invalid_rows.map((row) => (
-                <tr key={row.row}>
-                  <td className="px-3 py-3 font-black text-primary-900">{row.row}</td>
-                  <td className="px-3 py-3">
-                    <ul className="list-disc space-y-0.5 pl-4 text-red-600">
-                      {Object.entries(row.errors).flatMap(([field, messages]) =>
-                        messages.map((message) => (
-                          <li key={`${field}-${message}`}>
-                            <span className="font-bold">{FIELD_LABEL[field] ?? field}:</span> {message}
-                          </li>
-                        ))
-                      )}
-                    </ul>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {errors.length > 0 && <ImportErrorTable errors={errors} />}
 
       {preview.sample_valid.length > 0 && (
         <div>

@@ -22,6 +22,8 @@ function FileInput({
     if (!file) return;
     setFileName(file.name);
     onFileSelect(file);
+    // Kosongkan agar file dengan nama sama (hasil perbaikan) bisa dipilih lagi.
+    event.target.value = "";
   };
 
   return (

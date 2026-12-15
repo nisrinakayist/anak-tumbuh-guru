@@ -1,6 +1,6 @@
 import { apiDownload, apiRequest, DownloadedFile } from "@/lib/api/client";
 import { saveOfflineRecord } from "@/lib/pwa/offline-db";
-import { buildMockAddStudent, buildMockImportCommit, mockImportPreview } from "@/lib/mocks/studentMock";
+import { buildMockAddStudent, buildMockImportCommit, buildMockImportPreview } from "@/lib/mocks/studentMock";
 import { ApiStudent, ApiTeacherDashboard } from "@/lib/types/apiModelType";
 import { ApiResult } from "@/lib/types/apiType";
 import {
@@ -176,43 +176,37 @@ export async function downloadStudentImportTemplateApi(): Promise<ApiResult<Down
   return apiDownload("/student-imports/template");
 }
 
-// Tahap 1: POST /student-imports/preview (multipart, file .xlsx maksimal 4 MB).
-// Hanya validasi format; belum menyimpan apa pun.
-export async function previewStudentImportApi(file: File): Promise<ApiResult<ImportPreviewResult>> {
-  if (isMockEnabled()) {
-    await mockDelay();
-    void file;
-    return { ok: true, status: 200, data: mockImportPreview };
-  }
+// Waktu tunggu lebih panjang dari bawaan: server memproses seluruh file sekaligus.
+const IMPORT_TIMEOUT_MS = 60_000;
 
-  const formData = new FormData();
-  formData.append("file", file);
-  return apiRequest<ImportPreviewResult>("/student-imports/preview", {
-    method: "POST",
-    body: formData,
-  });
-}
-
-// Tahap 2: POST /student-imports/commit (file yang sama + rombel_id).
-// Server memvalidasi ulang semua baris dan memprosesnya SINKRON; hasil
-// langsung ada di response.
-export async function commitStudentImportApi(file: File): Promise<ApiResult<ImportCommitResult>> {
-  if (isMockEnabled()) {
-    await mockDelay();
-    void file;
-    return { ok: true, status: 200, data: buildMockImportCommit() };
-  }
-
+// Preview dan commit memakai multipart yang sama: file .xlsx + rombel_id.
+const postImport = async <T>(path: string, file: File): Promise<ApiResult<T>> => {
   const rombel = await resolveRombelId();
   if (!rombel.ok) return rombel;
 
   const formData = new FormData();
   formData.append("file", file);
   formData.append("rombel_id", String(rombel.data));
-  return apiRequest<ImportCommitResult>("/student-imports/commit", {
-    method: "POST",
-    body: formData,
-  });
+  return apiRequest<T>(path, { method: "POST", body: formData, timeoutMs: IMPORT_TIMEOUT_MS });
+};
+
+// Tahap 1: POST /student-imports/preview. Belum menyimpan apa pun.
+export async function previewStudentImportApi(file: File): Promise<ApiResult<ImportPreviewResult>> {
+  if (isMockEnabled()) {
+    await mockDelay();
+    return { ok: true, status: 200, data: buildMockImportPreview(file.name) };
+  }
+  return postImport<ImportPreviewResult>("/student-imports/preview", file);
+}
+
+// Tahap 2: POST /student-imports/commit. Semua-atau-tidak-sama-sekali; cek
+// `committed` pada hasilnya. TIDAK diulang otomatis.
+export async function commitStudentImportApi(file: File): Promise<ApiResult<ImportCommitResult>> {
+  if (isMockEnabled()) {
+    await mockDelay();
+    return { ok: true, status: 200, data: buildMockImportCommit(file.name) };
+  }
+  return postImport<ImportCommitResult>("/student-imports/commit", file);
 }
 
 // GET /student-imports/status/{batchId}: hasil batch yang sudah selesai
