@@ -8,6 +8,7 @@ import {
   ImportFailure,
   ImportPreviewResult,
 } from "@/lib/types/studentImportType";
+import { IMPORT_CODE_MESSAGES } from "@/lib/constants/importErrors";
 import { ApiFailure } from "@/lib/types/apiType";
 import { AddStudentOutcome, AddStudentPayload } from "@/lib/types/studentType";
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
@@ -49,10 +50,8 @@ export const addStudent = createAsyncThunk<AddStudentOutcome, AddStudentPayload>
 
 // 422 ditampilkan apa adanya (pesan + details). Kode lain dipetakan ke pesan manusia.
 const IMPORT_MESSAGES: Record<string, string> = {
+  ...IMPORT_CODE_MESSAGES,
   forbidden: "Anda tidak berwenang mengimpor siswa ke rombel ini.",
-  cross_school_nisn: "Ada NISN yang sudah terdaftar di sekolah lain.",
-  duplicate_assignment: "Ada siswa yang sudah terdaftar di rombel.",
-  assignment_conflict: "Ada siswa yang penempatan kelasnya bertentangan dengan data saat ini.",
 };
 
 const toImportFailure = (result: ApiFailure, isCommit: boolean): ImportFailure => {
