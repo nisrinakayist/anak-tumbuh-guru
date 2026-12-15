@@ -1,3 +1,7 @@
+"use client";
+
+import { useLayoutEffect, useRef } from "react";
+
 export type CardQr = {
   dataUrl: string; // gambar modul QR tanpa quiet zone
   modules: number; // jumlah modul per sisi (bergantung panjang isi QR)
@@ -23,16 +27,10 @@ const QUIET_ZONE_MODULES = 4;
 
 // Ukuran huruf mengecil untuk teks panjang supaya kartu tidak terpotong.
 // Batas BE: nama sekolah 150, kecamatan 100, kabupaten 100 karakter.
-const nameSize = (length: number) => {
-  if (length > 70) return "text-[9pt]";
-  if (length > 38) return "text-[10.5pt]";
-  if (length > 28) return "text-[12pt]";
-  return "text-[13pt]";
-};
 const footerSize = (length: number) => {
-  if (length > 170) return "text-[5.5pt]";
-  if (length > 110) return "text-[6.5pt]";
-  if (length > 52) return "text-[7.5pt]";
+  if (length > 140) return "text-[5pt]";
+  if (length > 100) return "text-[5.5pt]";
+  if (length > 52) return "text-[7pt]";
   return "text-[9pt]";
 };
 
@@ -68,6 +66,33 @@ function QrImage({ qr, alt }: { qr: CardQr | null; alt: string }) {
   );
 }
 
+// Nama siswa (maks. 150 karakter) tidak boleh terpotong: huruf dikecilkan bertahap
+// sampai seluruh nama muat di area nama (tinggi tetap supaya posisi QR sama di semua kartu).
+function FitName({ name }: { name: string }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLParagraphElement>(null);
+
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const text = textRef.current;
+    if (!box || !text) return;
+    let size = 13;
+    text.style.fontSize = `${size}pt`;
+    while (text.scrollHeight > box.clientHeight && size > 4) {
+      size -= 0.25;
+      text.style.fontSize = `${size}pt`;
+    }
+  }, [name]);
+
+  return (
+    <div ref={boxRef} className="mt-[1.5mm] flex h-[10mm] items-center justify-center overflow-hidden">
+      <p ref={textRef} className="font-bold leading-[1.15] [overflow-wrap:anywhere]">
+        {name}
+      </p>
+    </div>
+  );
+}
+
 // Panah digambar sebagai SVG (bukan warna latar) supaya tetap tercetak walau
 // opsi "grafik latar belakang" di dialog cetak dimatikan.
 function ArrowRight() {
@@ -97,15 +122,11 @@ function QrSheetCard({
   const region = formatRegion(kecamatan, kabupaten);
 
   return (
-    <div className="qr-card flex h-full w-full flex-col overflow-hidden bg-white px-[9mm] py-[5mm] text-black">
+    <div className="qr-card flex h-full w-full flex-col overflow-hidden bg-white px-[9mm] py-[4mm] text-black">
       <div className="text-center leading-tight">
         <p className="text-[14pt] font-extrabold uppercase">Kartu Laporan</p>
         <p className="text-[14pt] font-extrabold">Kebiasaan Anak Hebat</p>
-        <p
-          className={`mt-[1.5mm] line-clamp-2 font-bold [overflow-wrap:anywhere] ${nameSize(name.length)}`}
-        >
-          {name}
-        </p>
+        <FitName name={name} />
         <p className="line-clamp-1 text-[10.5pt] [overflow-wrap:anywhere]">{classLabel}</p>
       </div>
 
